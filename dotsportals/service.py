@@ -1,4 +1,5 @@
 import functools
+from logging import Logger
 
 from gi.repository import Gio, GLib
 
@@ -6,22 +7,33 @@ from .utils import load_iface
 from .portals.errors import PortalException
 
 
+class InfoNotFound(Exception):
+    pass
+
 class Service:
     NAME: str
 
     methods: dict
     properties: dict[str, "Property"]
     info: Gio.DBusInterfaceInfo
+    logger: Logger
 
     def __init__(self, conn: Gio.DBusConnection):
-        self.info = load_iface(self.NAME)
+        info = load_iface(self.NAME)
+        if info is None:
+            raise InfoNotFound(f"Interface info not found for name \"{self.NAME}\"")
+
+        self.info = info
+
         self.conn = conn
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
         cls.methods = {}
         cls.properties = {}
-        cls.info = None
+
+        # set in __init__()
+        cls.info = None # pyright: ignore
 
         for name, value in cls.__dict__.items():
             if callable(value) and value.__dict__.get("portal_method", False):
@@ -85,6 +97,8 @@ class Service:
     ) -> GLib.Variant:
         self.logger.info(f'Getting property "{property_name}"')
         prop_info = self.info.lookup_property(property_name)
+        if prop_info is None:
+            raise InfoNotFound(f"Info for property \"{property_name}\" of interface \"{interface_name}\" not found")
         prop = self.properties[property_name]
 
         return GLib.Variant(prop_info.signature, prop.value)
@@ -100,11 +114,13 @@ class Service:
     ) -> bool:
         self.logger.info(f'Setting property "{property_name}" to {value.unpack()}')
         prop_info = self.info.lookup_property(property_name)
-        
+        if prop_info is None:
+            raise InfoNotFound(f"Info for property \"{property_name}\" of interface \"{interface_name}\" not found")
+
         if prop_info.flags != Gio.DBusPropertyInfoFlags.WRITABLE:
             self.logger.info("Property defined as read-only")
             return False
-        
+
         self.properties[property_name] = value.unpack()
         return True
 

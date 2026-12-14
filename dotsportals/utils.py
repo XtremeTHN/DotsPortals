@@ -1,3 +1,4 @@
+from logging import Logger
 import re
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ class FailedQsCall(Exception):
         self.code = code
         super().__init__(*args)
 
-def load_iface(iface: str) -> Gio.DBusNodeInfo:
+def load_iface(iface: str) -> Gio.DBusInterfaceInfo | None:
     return Gio.DBusNodeInfo.new_for_xml(
         (INTERFACES_PATH / f"{iface}.xml").read_text()
     ).lookup_interface(iface)
@@ -27,7 +28,7 @@ def get_signal_args(flags="run-first", args=()):
         tuple(args),
     )
 
-def exec_with_output(logger: object, cmd: list, callback, cancellable=None):
+def exec_with_output(logger: Logger, cmd: list, callback, cancellable=None):
     def cb(p: Gio.Subprocess, res):
         try:
             (_, stdout, stderr) = p.communicate_finish(res)

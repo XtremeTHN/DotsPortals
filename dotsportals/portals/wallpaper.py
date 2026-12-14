@@ -2,11 +2,11 @@ import logging
 
 from gi.repository import Gio, GLib
 
-from ..quickshell import call, wait_for_signal
+from ..quickshell import call
 from ..service import method
 from ..utils import exec_with_output
 from .errors import Failed, InvalidArgument
-from .portal import Portal
+from .portal import Portal, split_commas
 
 
 class WallpaperPortal(Portal):
@@ -69,12 +69,15 @@ class WallpaperPortal(Portal):
 
             finish_with_result(0)
 
-        def on_finished(path: str, out: GLib.Bytes, error, cancellable):
+        def on_finished(out: GLib.Bytes, error, cancellable):
             if error is not None:
                 finish_with_error(error)
                 return
 
-            dismissed = out.get_data().decode().strip() == "true"
+            # TODO: use set_on
+            self.logger.info(out.get_data())
+            operation, _set_on, color_scheme  = split_commas(out.get_data().decode().strip())
+            dismissed = operation != "apply"
 
             if dismissed:
                 finish_with_result(1)
@@ -82,28 +85,19 @@ class WallpaperPortal(Portal):
 
             exec_with_output(
                 self.logger,
-                ["matugen", "image", path, "--prefer", "lightness"],
+                ["matugen", "image", path, "--prefer", "lightness", "--type", color_scheme],
                 on_matugen_finished,
                 cancellable=cancellable,
             )
 
-        def on_preview_finished(_out, error, _cancellable):
-            if error is not None:
-                finish_with_error(error)
-
         try:
             call(
-                "portals-wallpaper",
-                "showPreview",
-                path,
+                "wallpaper-portal",
+                "show",
+                app_id,
                 options.get("set-on", "background"),
-                callback=on_preview_finished,
-                cancellable=req.cancellable,
-            )
-            wait_for_signal(
-                "portals-wallpaper",
-                "finished",
-                callback=lambda *args: on_finished(path, *args),
+                path,
+                callback=on_finished,
                 cancellable=req.cancellable,
             )
         except Exception:

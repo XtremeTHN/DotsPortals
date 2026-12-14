@@ -1,14 +1,28 @@
-import json
+import re
 import logging
 from collections.abc import Callable
 
 from gi.repository import Gio, GLib, GObject
 
-from ..quickshell import call, wait_for_signal
+from ..quickshell import call
 from ..service import Service
-from ..utils import load_iface, ret_variant, return_with_error
+from ..utils import ret_variant, return_with_error
 from .request import Request, RequestFactory
 
+def split_commas(s: str) -> list[str]:
+    parts, cur = [], []
+    it = iter(s)
+    for ch in it:
+        if ch == "\\":
+            nxt = next(it, "")
+            cur.append(nxt)      # keep the escaped char, drop the backslash
+        elif ch == ",":
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
 
 class Portal(Service):
     def __init__(self, conn: Gio.DBusConnection):
@@ -19,38 +33,29 @@ class Portal(Service):
         self,
         req: Request,
         invocation: Gio.DBusMethodInvocation,
-        callback: Callable[[bool], tuple],
+        callback: Callable[..., tuple],
         target: str,
         function: str,
         *args,
-        _json=False,
     ):
         """
         Calls a quickshell function, waits for its finished signal, and then handles errors, decodes the output and calls the callback with a dismissed argument.
         Finishes request when done calling callback or on an exception.
         """
 
-        def finish_cb(out: GLib.Bytes, error: Exception, _):
+        def finish_cb(out: GLib.Bytes, error: Exception | None, _):
             if error is not None:
                 return return_with_error(invocation, req, error)
 
             data = out.get_data()
 
-            _in = None
-            if _json:
-                _in = json.loads(data)
-            else:
-                _in = data.decode().strip() == "true"
-
-            val = callback(_in)
+            _in = split_commas(data.decode())
+            val = callback(*_in)
             invocation.return_value(ret_variant(invocation, val))
 
             req.finish()
 
-        call(target, function, *args, cancellable=req.cancellable)
-        wait_for_signal(
-            target, "finished", callback=finish_cb, cancellable=req.cancellable
-        )
+        call(target, function, *args, callback=finish_cb, cancellable=req.cancellable)
 
 
 class DotsPortals(GObject.Object):
@@ -69,6 +74,10 @@ class DotsPortals(GObject.Object):
         return self.portals_instances[name]
 
     def unown(self):
+        if self.bus_id is None:
+            self.logger.warning("bus_id is None")
+            return
+
         Gio.bus_unown_name(self.bus_id)
         self.logger.info("Unowned service")
 
@@ -87,7 +96,7 @@ class DotsPortals(GObject.Object):
     def bus_acquired(self, conn: Gio.DBusConnection, name: str):
         for iface, portal in self.portals_types.items():
             self.logger.info(f'Registering portal "{iface}"...')
-            p: Portal = portal(conn)
+            p: Portal = portal(conn) # pyright: ignore
             self.portals_instances[iface] = p
 
             conn.register_object(

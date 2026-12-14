@@ -56,5 +56,4 @@ class AccessPortal(Portal):
             "portals-access",
             "prompt",
             args,
-            _json=True
         )
