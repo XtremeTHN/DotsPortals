@@ -96,7 +96,12 @@ class DotsPortals(GObject.Object):
     def bus_acquired(self, conn: Gio.DBusConnection, name: str):
         for iface, portal in self.portals_types.items():
             self.logger.info(f'Registering portal "{iface}"...')
-            p: Portal = portal(conn) # pyright: ignore
+            try:
+                p: Portal = portal(conn) # pyright: ignore
+            except Exception as e:
+                self.logger.exception(f"Couldn't register portal \"{iface}\"", exc_info=e)
+                continue
+
             self.portals_instances[iface] = p
 
             conn.register_object(
