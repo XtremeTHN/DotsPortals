@@ -50,8 +50,8 @@ class ScreenshotPortal(Portal):
         """
         req = self.rq.request(handle)
 
-        def on_finish(file: Gio.File, dismissed: bool):
-            if dismissed:
+        def on_finish(file: Gio.File, finished: str):
+            if finished.strip() == "dismissed":
                 return (1, {})
 
             return (0, {"uri": variant("s", file.get_uri())})
@@ -62,13 +62,14 @@ class ScreenshotPortal(Portal):
             self.logger.exception("Couldn't create temporal file", exc_info=e)
             return return_with_error(invocation, req, e)
 
-        target = Target(options.get("target", 1)).name.lower()
+        target = Target(options.get("target", 1)).value
         self.call_and_wait(
             req,
             invocation,
-            lambda d: on_finish(file, d),
+            lambda *a: on_finish(file, *a),
             "screenshot",
-            "screenshot",
-            target,
+            "portal",
+            str(target),
             file.get_path(),
+            str(options.get("interactive", True)).lower(),
         )

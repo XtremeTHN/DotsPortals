@@ -9,7 +9,7 @@ from ..utils import load_iface
 
 class Request(GObject.Object, Service):
     NAME = "org.freedesktop.impl.portal.Request"
-    
+
     def __init__(self, logger, handle: str, connection: Gio.DBusConnection):
         GObject.Object.__init__(self)
         Service.__init__(self, connection)
@@ -28,7 +28,7 @@ class Request(GObject.Object, Service):
         )
         self.logger.info(f"Registered request on {handle}")
 
-    @method
+    @method()
     def Close(self):
         self.logger.info("Closing request")
         self.finish()

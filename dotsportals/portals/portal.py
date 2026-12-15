@@ -94,6 +94,7 @@ class DotsPortals(GObject.Object):
         self.logger.info("Owned service")
 
     def bus_acquired(self, conn: Gio.DBusConnection, name: str):
+        failed_items = []
         for iface, portal in self.portals_types.items():
             self.logger.info(f'Registering portal "{iface}"...')
             try:
@@ -111,6 +112,9 @@ class DotsPortals(GObject.Object):
                 p.property_get,
                 p.property_set,
             )
+
+        for x in failed_items:
+            self.portals_types.pop(x)
 
     def name_acquired(self, conn, name): ...
 
