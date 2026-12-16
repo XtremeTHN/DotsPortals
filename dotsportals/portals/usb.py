@@ -1,3 +1,4 @@
+import json
 import logging
 
 from gi.repository import Gio, GioUnix, GLib
@@ -31,8 +32,8 @@ class UsbPortal(Portal):
         devices: list[tuple],
         _options,
     ):
-        def on_finish(dismissed: bool):
-            if dismissed:
+        def on_finish(output: str):
+            if output.strip() == "dismissed":
                 return (1, [])
 
             new_devices = [
@@ -47,19 +48,21 @@ class UsbPortal(Portal):
 
         req = self.rq.request(handle)
 
+        stripped_devices = []
         for id, info, access in devices:
             props = info["properties"]
             name = systemd_unescape(props.get("ID_MODEL_ENC", "Unknown"))
             vendor = systemd_unescape(props.get("ID_VENDOR_FROM_DATABASE", "Unknown vendor"))
             writable = access.get("writable", False)
 
-            call("portals-usb", "addDevice", name, vendor, str(writable).lower())
+            stripped_devices.append({"name": name, "vendor": vendor, "writable": writable})
 
         self.call_and_wait(
             req,
             invocation,
             on_finish,
-            "portals-usb",
-            "prompt",
+            "usb-portal",
+            "show",
             self.get_app_name(app_id),
+            json.dumps(stripped_devices)
         )
